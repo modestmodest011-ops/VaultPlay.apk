@@ -100,23 +100,36 @@ internal fun buildVaultPlayEnhancementsScript(
         '} ' +
         '.vp-edge-to-edge-shell { ' +
         '  box-sizing: border-box !important; width: 100% !important; max-width: none !important; min-height: 100dvh !important; ' +
-        '  margin: 0 !important; border-radius: 0 !important; border: none !important; box-shadow: none !important; ' +
+        '  margin: 0 !important; border-radius: 0 !important; border: none !important; border-width: 0 !important; box-shadow: none !important; outline: none !important; ' +
         '  padding-left: var(--vp-safe-left, env(safe-area-inset-left, 0px)) !important; ' +
         '  padding-right: var(--vp-safe-right, env(safe-area-inset-right, 0px)) !important; ' +
         '} ' +
         '.vp-edge-to-edge-inner { ' +
         '  box-sizing: border-box !important; width: 100% !important; max-width: none !important; ' +
         '  margin-left: 0 !important; margin-right: 0 !important; ' +
-        '  border-radius: 0 !important; border: none !important; box-shadow: none !important; ' +
+        '  border-radius: 0 !important; border: none !important; border-width: 0 !important; box-shadow: none !important; outline: none !important; ' +
         '} ' +
-        '.vp-play-frameless-host, .vp-play-frameless-ancestor { ' +
+        '.vp-nav-untrap-ancestor { ' +
+        '  transform: none !important; translate: none !important; ' +
+        '  filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; ' +
+        '  perspective: none !important; contain: none !important; will-change: auto !important; ' +
+        '} ' +
+        '.vp-play-shell-expand { ' +
+        '  min-height: 100dvh !important; align-items: stretch !important; justify-content: flex-start !important; ' +
+        '  padding-bottom: 0 !important; ' +
+        '} ' +
+        '.vp-play-frameless-host, .vp-play-frameless-ancestor, .vp-play-outer-edge-stripped { ' +
         '  box-sizing: border-box !important; width: 100% !important; max-width: none !important; ' +
-        '  margin-left: 0 !important; margin-right: 0 !important; ' +
+        '  margin: 0 !important; ' +
         '  border: none !important; border-width: 0 !important; border-radius: 0 !important; ' +
         '  box-shadow: none !important; outline: none !important; ' +
+        '  transform: none !important; translate: none !important; ' +
+        '  filter: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; ' +
+        '  perspective: none !important; contain: none !important; will-change: auto !important; ' +
         '} ' +
         '.vp-play-frameless-host::before, .vp-play-frameless-host::after, ' +
         '.vp-play-frameless-ancestor::before, .vp-play-frameless-ancestor::after, ' +
+        '.vp-play-outer-edge-stripped::before, .vp-play-outer-edge-stripped::after, ' +
         '.vp-play-inner-card-stripped::before, .vp-play-inner-card-stripped::after { ' +
         '  display: none !important; content: none !important; ' +
         '} ' +
@@ -125,10 +138,12 @@ internal fun buildVaultPlayEnhancementsScript(
         '  box-shadow: none !important; outline: none !important; ' +
         '  background: transparent !important; background-color: transparent !important; ' +
         '  background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; ' +
+        '  transform: none !important; translate: none !important; filter: none !important; contain: none !important; will-change: auto !important; ' +
         '} ' +
         '.vp-locked-bottom-nav-pin { ' +
-        '  position: fixed !important; left: max(12px, var(--vp-safe-left, 0px)) !important; ' +
-        '  right: max(12px, var(--vp-safe-right, 0px)) !important; bottom: 10px !important; top: auto !important; ' +
+        '  position: fixed !important; left: max(var(--vp-locked-nav-side, 12px), var(--vp-safe-left, 0px)) !important; ' +
+        '  right: max(var(--vp-locked-nav-side, 12px), var(--vp-safe-right, 0px)) !important; ' +
+        '  bottom: var(--vp-locked-nav-bottom, 10px) !important; top: auto !important; ' +
         '  margin: 0 auto !important; max-width: 560px !important; z-index: 9990 !important; ' +
         '} ' +
         '#vp-fallback-bottom-nav { ' +
@@ -794,7 +809,7 @@ internal fun buildVaultPlayEnhancementsScript(
       var vw = window.innerWidth || 380;
       var inSettingsNow = typeof isSettingsView === 'function' && isSettingsView();
       var settingsRoot = inSettingsNow && typeof findSettingsRoot === 'function' ? findSettingsRoot() : null;
-      var containers = document.querySelectorAll('#root > div, #root > div > div, #root > div > div > div, #root > div > div > div > div, #root main, #app > div, #app > div > div, body > div');
+      var containers = document.querySelectorAll('#root > div, #root > div > div, #root > div > div > div, #root > div > div > div > div, #root > div > div > div > div > div, #root main, #root main > div, #root section, #app > div, #app > div > div, body > div');
       var appliedShell = false;
       for (var i = 0; i < containers.length; i++) {
         var el = containers[i];
@@ -803,7 +818,7 @@ internal fun buildVaultPlayEnhancementsScript(
         if (cachedNavEl && (el === cachedNavEl || (el.contains(cachedNavEl) && el.getBoundingClientRect().height <= 180))) continue;
         if (!el.getBoundingClientRect) continue;
         var rect = el.getBoundingClientRect();
-        if (rect.height < vh * 0.72 || rect.width < vw * 0.60) continue;
+        if (rect.height < vh * 0.62 || rect.width < vw * 0.58) continue;
 
         if (!appliedShell) {
           el.classList.add('vp-edge-to-edge-shell');
@@ -967,6 +982,80 @@ internal fun buildVaultPlayEnhancementsScript(
       var naturalBottom = nr.bottom + prevLift;
       var isParentFixed = false;
       if (pos !== 'fixed') {
+    var untrapFixedNavAncestors = function(navEl) {
+      if (!navEl) return;
+      var p = navEl.parentElement;
+      while (p && p !== document.body && p !== document.documentElement) {
+        if (p.classList) {
+          p.classList.remove('vp-screen-enter-fwd', 'vp-screen-enter-back', 'vp-screen-enter-up');
+        }
+        var pCs = window.getComputedStyle ? window.getComputedStyle(p) : null;
+        if (pCs) {
+          var tr = pCs.transform || 'none';
+          var tl = pCs.translate || 'none';
+          var fl = pCs.filter || 'none';
+          var bf = pCs.backdropFilter || pCs.webkitBackdropFilter || 'none';
+          var pr = pCs.perspective || 'none';
+          var ct = pCs.contain || 'none';
+          var wc = pCs.willChange || 'auto';
+          if (tr !== 'none' || tl !== 'none' || fl !== 'none' || bf !== 'none' || pr !== 'none' || ct !== 'none' || (wc !== 'auto' && wc.indexOf('transform') !== -1)) {
+            p.classList.add('vp-nav-untrap-ancestor');
+          }
+        }
+        p = p.parentElement;
+      }
+    };
+
+    var getLiveActiveTabName = function(navEl) {
+      if (!navEl) return lastActiveTabName || '';
+      var tabs = navEl.querySelectorAll('button, a, [role="tab"]');
+      for (var i = 0; i < tabs.length; i++) {
+        var t = tabs[i];
+        var ariaCurrent = t.getAttribute('aria-current');
+        var ariaSelected = t.getAttribute('aria-selected');
+        var vpActive = t.getAttribute('data-vp-active');
+        var cls = (t.className || '').toString().toLowerCase();
+        var tCs = window.getComputedStyle ? window.getComputedStyle(t) : null;
+        var color = tCs ? tCs.color : '';
+        var tBgColor = tCs ? tCs.backgroundColor : '';
+        if (ariaCurrent === 'page' || ariaSelected === 'true' || vpActive === '1' ||
+            cls.indexOf('active') !== -1 || cls.indexOf('selected') !== -1 ||
+            isVividColor(parseColorChannels(color)) || isVividColor(parseColorChannels(tBgColor))) {
+          var name = (t.innerText || '').trim().toLowerCase();
+          if (name) {
+            lastActiveTabName = name;
+            return name;
+          }
+        }
+      }
+      return lastActiveTabName || '';
+    };
+
+    var lockBottomNavPosition = function(navEl) {
+      if (!navEl || !navEl.getBoundingClientRect) return;
+      untrapFixedNavAncestors(navEl);
+      var vh = window.innerHeight || 800;
+      var activeTab = getLiveActiveTabName(navEl);
+      if (activeTab !== 'play') {
+        navEl.classList.remove('vp-locked-bottom-nav-pin');
+      }
+      var cs = window.getComputedStyle ? window.getComputedStyle(navEl) : null;
+      var pos = cs ? cs.position : '';
+      var prevLift = Number(navEl.dataset.vpLiftPx || 0) || 0;
+      var nr = navEl.getBoundingClientRect();
+      var naturalBottom = nr.bottom + prevLift;
+
+      if ((activeTab === 'playlists' || activeTab === 'library' || activeTab === 'community') && naturalBottom > vh * 0.85 && (vh - naturalBottom) <= 36) {
+        var refBottom = Math.max(6, Math.min(24, Math.round(vh - naturalBottom)));
+        var refSide = Math.max(8, Math.min(24, Math.round(nr.left)));
+        window.__vpRefNavBottomPx = refBottom;
+        window.__vpRefNavSidePx = refSide;
+        docEl.style.setProperty('--vp-locked-nav-bottom', refBottom + 'px');
+        docEl.style.setProperty('--vp-locked-nav-side', refSide + 'px');
+      }
+
+      var isParentFixed = false;
+      if (pos !== 'fixed') {
         var p = navEl.parentElement;
         while (p && p !== document.body && p !== document.documentElement && p.id !== 'root') {
           var pCs = window.getComputedStyle ? window.getComputedStyle(p) : null;
@@ -978,7 +1067,7 @@ internal fun buildVaultPlayEnhancementsScript(
           p = p.parentElement;
         }
       }
-      if ((!isParentFixed && pos !== 'fixed') || naturalBottom < vh - 28 || nr.top < vh * 0.62) {
+      if ((!isParentFixed && pos !== 'fixed') || naturalBottom < vh - 24 || nr.top < vh * 0.62 || activeTab === 'play') {
         navEl.classList.add('vp-locked-bottom-nav-pin');
       }
     };
@@ -1573,10 +1662,23 @@ internal fun buildVaultPlayEnhancementsScript(
     };
 
     var clearPlayFramelessClasses = function() {
-      var hosts = document.querySelectorAll('.vp-play-frameless-host, .vp-play-frameless-ancestor, .vp-play-inner-card-stripped, .vp-play-root-dark-bg, .vp-play-stack-top-arranged');
+      var hosts = document.querySelectorAll('.vp-play-frameless-host, .vp-play-frameless-ancestor, .vp-play-outer-edge-stripped, .vp-play-shell-expand, .vp-play-inner-card-stripped, .vp-play-root-dark-bg, .vp-play-stack-top-arranged');
       for (var i = 0; i < hosts.length; i++) {
-        hosts[i].classList.remove('vp-play-frameless-host', 'vp-play-frameless-ancestor', 'vp-play-inner-card-stripped', 'vp-play-root-dark-bg', 'vp-play-stack-top-arranged');
+        hosts[i].classList.remove('vp-play-frameless-host', 'vp-play-frameless-ancestor', 'vp-play-outer-edge-stripped', 'vp-play-shell-expand', 'vp-play-inner-card-stripped', 'vp-play-root-dark-bg', 'vp-play-stack-top-arranged');
       }
+    };
+
+    var isPlayArtworkBox = function(el, vw, vh) {
+      if (!el || el.tagName === 'IMG' || el.tagName === 'SVG') return true;
+      var hasControls = !!(el.querySelector && el.querySelector('input[type="range"], [role="slider"], canvas'));
+      if (hasControls) return false;
+      var btns = el.querySelectorAll ? el.querySelectorAll('button') : [];
+      if (btns.length >= 2) return false;
+      var r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!r || r.height > vh * 0.58) return false;
+      var hasVisual = !!(el.querySelector && el.querySelector('img, svg'));
+      var txt = (el.innerText || '').trim();
+      return (hasVisual && txt.length <= 24) || (r.width >= 100 && r.height >= 100 && Math.abs(r.width - r.height) <= 40 && btns.length === 0 && txt.length <= 24);
     };
 
     var stripPlayStrayMarksAndPatches = function(playRoot, bottomNavEl, vw, vh) {
@@ -1587,6 +1689,7 @@ internal fun buildVaultPlayEnhancementsScript(
         if (!el || el === bottomNavEl || (bottomNavEl && (el.contains(bottomNavEl) || bottomNavEl.contains(el)))) continue;
         if (el.id === 'vp-song-info-backdrop' || el.id === 'vp-device-library-card' || el.id === 'vp-ui-scale-settings-card' || el.id === 'vp-fallback-bottom-nav') continue;
         if (el.closest && el.closest('.vp-waveform-isolated')) continue;
+        if (isPlayArtworkBox(el, vw, vh)) continue;
         if (!el.getBoundingClientRect) continue;
 
         if (el.tagName === 'HR') {
@@ -1611,7 +1714,7 @@ internal fun buildVaultPlayEnhancementsScript(
           continue;
         }
 
-        if (el.tagName !== 'SPAN' && r.width >= vw * 0.58 && r.height >= vh * 0.25 && el.querySelector) {
+        if (el.tagName !== 'SPAN' && r.width >= vw * 0.55 && r.height >= vh * 0.24 && el.querySelector) {
           var innerBtns = el.querySelectorAll('button');
           var nonNavInnerBtns = 0;
           for (var ib = 0; ib < innerBtns.length; ib++) {
@@ -1619,11 +1722,51 @@ internal fun buildVaultPlayEnhancementsScript(
             nonNavInnerBtns++;
           }
           var hasScrubberInside = !!el.querySelector('input[type="range"], [role="slider"], canvas, .vp-waveform-isolated');
-          if ((hasScrubberInside && nonNavInnerBtns >= 1) || (nonNavInnerBtns >= 3 && r.height >= vh * 0.34)) {
+          if ((hasScrubberInside && nonNavInnerBtns >= 1) || (nonNavInnerBtns >= 3 && r.height >= vh * 0.32)) {
             var bgC = cs ? parseColorChannels(cs.backgroundColor) : null;
             var bdW = cs ? (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderRightWidth) || parseFloat(cs.borderBottomWidth) || parseFloat(cs.borderLeftWidth) || 0) : 0;
             var hasRadius = cs && parseFloat(cs.borderRadius) >= 6;
-            if ((bgC && bgC.a >= 0.04) || bdW > 0 || hasRadius || (cs && cs.boxShadow && cs.boxShadow !== 'none')) {
+            if ((bgC && bgC.a >= 0.03) || bdW > 0 || hasRadius || (cs && cs.boxShadow && cs.boxShadow !== 'none')) {
+              el.classList.add('vp-play-inner-card-stripped');
+            }
+          }
+        }
+      }
+    };
+
+    var stripPlayOuterAndInnerFrames = function(bottomNavEl, playMatch, vw, vh) {
+      var rootEl = document.getElementById('root') || document.getElementById('app');
+      var topAppShell = rootEl ? rootEl.firstElementChild : null;
+      var candidates = document.querySelectorAll('#root div, #root main, #root section, #root article, #app div, #app main, #app section, body > div');
+
+      if (topAppShell && topAppShell.id !== 'vp-fallback-bottom-nav') {
+        topAppShell.classList.add('vp-play-outer-edge-stripped');
+        topAppShell.classList.add('vp-play-shell-expand');
+      }
+
+      for (var i = 0; i < candidates.length; i++) {
+        var el = candidates[i];
+        if (!el || el === rootEl || el === bottomNavEl || (bottomNavEl && bottomNavEl.contains(el))) continue;
+        if (el.id === 'vp-song-info-backdrop' || el.id === 'vp-device-library-card' || el.id === 'vp-ui-scale-settings-card' || el.id === 'vp-safe-bottom-probe' || el.id === 'vp-fallback-bottom-nav') continue;
+        if (el.closest && (el.closest('#vp-song-info-backdrop') || el.closest('#vp-device-library-card') || el.closest('.vp-waveform-isolated'))) continue;
+        if (isPlayArtworkBox(el, vw, vh)) continue;
+        if (!el.getBoundingClientRect) continue;
+
+        var r = el.getBoundingClientRect();
+        if (r.width < vw * 0.62 || r.height < vh * 0.42) continue;
+
+        var wrapsPlayOrNav = (bottomNavEl && el.contains(bottomNavEl)) || (playMatch && (el === playMatch || el.contains(playMatch)));
+        var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+        var bdW = cs ? (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderRightWidth) || parseFloat(cs.borderBottomWidth) || parseFloat(cs.borderLeftWidth) || 0) : 0;
+        var hasRadius = cs && parseFloat(cs.borderRadius) >= 8;
+        var hasShadow = cs && cs.boxShadow && cs.boxShadow !== 'none';
+        var hasInsetOrBezel = r.left >= 4 || (vw - r.right) >= 4 || r.bottom <= vh - 16;
+
+        if (wrapsPlayOrNav || bdW > 0 || hasRadius || hasShadow || hasInsetOrBezel) {
+          el.classList.add('vp-play-outer-edge-stripped');
+          if (el !== topAppShell) {
+            var bgC = cs ? parseColorChannels(cs.backgroundColor) : null;
+            if (bdW > 0 || hasRadius || hasShadow || (bgC && bgC.a >= 0.03) || (cs && cs.backdropFilter && cs.backdropFilter !== 'none')) {
               el.classList.add('vp-play-inner-card-stripped');
             }
           }
@@ -1634,11 +1777,12 @@ internal fun buildVaultPlayEnhancementsScript(
     var arrangePlayViewLayout = function(bottomNav) {
       clearPlayFramelessClasses();
       if (typeof isSettingsView === 'function' && isSettingsView()) return;
-      if (lastActiveTabName === 'playlists' || lastActiveTabName === 'library' || lastActiveTabName === 'community') return;
+      var activeTab = getLiveActiveTabName(bottomNav && bottomNav.el);
+      if (activeTab === 'playlists' || activeTab === 'library' || activeTab === 'community') return;
 
       var vh = window.innerHeight || 800;
       var vw = window.innerWidth || 400;
-      var containers = document.querySelectorAll('main, section, div');
+      var containers = document.querySelectorAll('main, section, article, div');
       var deepestMatch = null;
       var outerBezelMatch = null;
       var matchedScrubber = null;
@@ -1649,7 +1793,7 @@ internal fun buildVaultPlayEnhancementsScript(
         if (box.id === 'vp-nav-indicator' || box.id === 'vp-song-info-backdrop' || box.id === 'vp-device-library-card' || box.id === 'vp-ui-scale-settings-card' || box.id === 'vp-safe-bottom-probe' || box.id === 'vp-fallback-bottom-nav') continue;
         if (!box.getBoundingClientRect) continue;
         var rect = box.getBoundingClientRect();
-        if (rect.height < vh * 0.36 || rect.width < vw * 0.64) continue;
+        if (rect.height < vh * 0.34 || rect.width < vw * 0.62) continue;
 
         var buttons = box.querySelectorAll('button');
         var nonNavBtnCount = 0;
@@ -1657,19 +1801,35 @@ internal fun buildVaultPlayEnhancementsScript(
           if (bottomNav.el && bottomNav.el.contains(buttons[bt])) continue;
           nonNavBtnCount++;
         }
-        if (nonNavBtnCount < 3 || nonNavBtnCount > 14) continue;
+        if (nonNavBtnCount < 3 || nonNavBtnCount > 48) continue;
 
         var hasScrubber = box.querySelector('input[type="range"], [role="slider"], canvas');
         if (!hasScrubber) {
+          var svgs = box.querySelectorAll('svg');
+          for (var sIdx = 0; sIdx < svgs.length; sIdx++) {
+            var sr = svgs[sIdx].getBoundingClientRect ? svgs[sIdx].getBoundingClientRect() : null;
+            if (sr && sr.width >= vw * 0.45 && sr.height >= 14 && sr.height <= 120) {
+              hasScrubber = svgs[sIdx];
+              break;
+            }
+          }
+        }
+        if (!hasScrubber) {
           var multiBars = box.querySelectorAll('div');
           for (var b = 0; b < multiBars.length; b++) {
-            if (multiBars[b].children && multiBars[b].children.length >= 16) {
+            if (multiBars[b].children && multiBars[b].children.length >= 10) {
               var br = multiBars[b].getBoundingClientRect ? multiBars[b].getBoundingClientRect() : null;
-              if (br && br.height >= 20 && br.height <= 100 && br.width >= vw * 0.6) {
+              if (br && br.height >= 14 && br.height <= 120 && br.width >= vw * 0.45) {
                 hasScrubber = multiBars[b];
                 break;
               }
             }
+          }
+        }
+        if (!hasScrubber) {
+          var timeTxt = (box.innerText || '').match(/\b\d{1,2}:\d{2}\b/g);
+          if (timeTxt && timeTxt.length >= 2) {
+            hasScrubber = box;
           }
         }
         if (!hasScrubber) continue;
@@ -1680,7 +1840,7 @@ internal fun buildVaultPlayEnhancementsScript(
           var artEl = artCandidates[a];
           if (artEl.tagName === 'DIV' && artEl.querySelector && artEl.querySelector('input[type="range"], ul, ol')) continue;
           var ar = artEl.getBoundingClientRect ? artEl.getBoundingClientRect() : null;
-          if (ar && ar.width >= 100 && ar.width <= vw * 0.94 && ar.height >= 100 && ar.height <= vh * 0.56) {
+          if (ar && ar.width >= 96 && ar.width <= vw * 0.96 && ar.height >= 96 && ar.height <= vh * 0.58) {
             hasLargeArtwork = true;
             break;
           }
@@ -1696,6 +1856,10 @@ internal fun buildVaultPlayEnhancementsScript(
           deepestMatch = box;
         }
         matchedScrubber = hasScrubber;
+      }
+
+      if (deepestMatch || activeTab === 'play') {
+        stripPlayOuterAndInnerFrames(bottomNav.el, deepestMatch, vw, vh);
       }
 
       if (deepestMatch) {
@@ -1722,7 +1886,7 @@ internal fun buildVaultPlayEnhancementsScript(
           anc = anc.parentElement;
         }
 
-        if (matchedScrubber && matchedScrubber.classList) {
+        if (matchedScrubber && matchedScrubber !== deepestMatch && matchedScrubber.classList) {
           matchedScrubber.classList.add('vp-waveform-isolated');
         }
         stripPlayStrayMarksAndPatches(deepestMatch, bottomNav.el, vw, vh);
@@ -2270,7 +2434,7 @@ internal fun buildVaultPlayEnhancementsScript(
         if (!el || !el.getBoundingClientRect) continue;
         if (el.closest && (el.closest('#vp-song-info-backdrop') || el.closest('.vp-waveform-isolated'))) continue;
         if (bottomNav && bottomNav.el && (el === bottomNav.el || bottomNav.el.contains(el))) continue;
-        if (el.classList && (el.classList.contains('vp-switch-track') || el.classList.contains('vp-switch-thumb') || el.classList.contains('vp-scale-range') || el.classList.contains('vp-play-frameless-host') || el.classList.contains('vp-play-frameless-ancestor') || el.classList.contains('vp-play-inner-card-stripped') || el.classList.contains('vp-fb-nav-tab'))) continue;
+        if (el.classList && (el.classList.contains('vp-switch-track') || el.classList.contains('vp-switch-thumb') || el.classList.contains('vp-scale-range') || el.classList.contains('vp-play-frameless-host') || el.classList.contains('vp-play-frameless-ancestor') || el.classList.contains('vp-play-outer-edge-stripped') || el.classList.contains('vp-play-inner-card-stripped') || el.classList.contains('vp-nav-untrap-ancestor') || el.classList.contains('vp-fb-nav-tab'))) continue;
 
         var r = el.getBoundingClientRect();
         if (r.width < 28 || r.height < 24 || r.height > vh * 0.65) continue;
