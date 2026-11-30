@@ -83,6 +83,7 @@ jobs:
       - name: Run JVM unit tests
         run: |
           gradle :app:testDebugUnitTest \
+            --tests "com.example.AudioLibraryScannerTest" \
             --tests "com.example.UrlPolicyTest" \
             --tests "com.example.ExampleUnitTest" \
             --no-daemon \
