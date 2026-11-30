@@ -47,8 +47,10 @@ import com.example.util.UrlDecision
 import com.example.util.UrlPolicy
 import kotlinx.coroutines.flow.SharedFlow
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.FileInputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.RandomAccessFile
@@ -65,6 +67,7 @@ fun VaultPlayWebView(
     safeBottomDp: Float,
     safeLeftDp: Float,
     safeRightDp: Float,
+    fontScale: Float,
     tracksPayloadJson: String,
     findTrackById: (Long) -> ScannedAudioTrack?,
     onRescanMusic: () -> Unit,
@@ -88,6 +91,7 @@ fun VaultPlayWebView(
     val currentSafeBottomDp by rememberUpdatedState(safeBottomDp)
     val currentSafeLeftDp by rememberUpdatedState(safeLeftDp)
     val currentSafeRightDp by rememberUpdatedState(safeRightDp)
+    val currentFontScale by rememberUpdatedState(fontScale)
     val currentTracksPayloadJson by rememberUpdatedState(tracksPayloadJson)
     val currentFindTrackById by rememberUpdatedState(findTrackById)
     val currentOnRescanMusic by rememberUpdatedState(onRescanMusic)
@@ -172,6 +176,7 @@ fun VaultPlayWebView(
                 builtInZoomControls = false
                 displayZoomControls = false
                 setSupportMultipleWindows(false)
+                textZoom = 100
                 cacheMode = if (isOnline) WebSettings.LOAD_DEFAULT else WebSettings.LOAD_CACHE_ELSE_NETWORK
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     safeBrowsingEnabled = true
@@ -236,7 +241,8 @@ fun VaultPlayWebView(
                                 safeTopDp = currentSafeTopDp,
                                 safeBottomDp = currentSafeBottomDp,
                                 safeLeftDp = currentSafeLeftDp,
-                                safeRightDp = currentSafeRightDp
+                                safeRightDp = currentSafeRightDp,
+                                fontScale = currentFontScale
                             ),
                             null
                         )
@@ -254,7 +260,8 @@ fun VaultPlayWebView(
                                 safeTopDp = currentSafeTopDp,
                                 safeBottomDp = currentSafeBottomDp,
                                 safeLeftDp = currentSafeLeftDp,
-                                safeRightDp = currentSafeRightDp
+                                safeRightDp = currentSafeRightDp,
+                                fontScale = currentFontScale
                             ),
                             null
                         )
@@ -324,14 +331,15 @@ fun VaultPlayWebView(
         }
     }
 
-    LaunchedEffect(safeTopDp, safeBottomDp, safeLeftDp, safeRightDp, isPageVisibleOrLoaded) {
+    LaunchedEffect(safeTopDp, safeBottomDp, safeLeftDp, safeRightDp, fontScale, isPageVisibleOrLoaded) {
         if (isPageVisibleOrLoaded) {
             val topStr = String.format(Locale.US, "%.1f", safeTopDp)
             val bottomStr = String.format(Locale.US, "%.1f", safeBottomDp)
             val leftStr = String.format(Locale.US, "%.1f", safeLeftDp)
             val rightStr = String.format(Locale.US, "%.1f", safeRightDp)
+            val fontScaleStr = String.format(Locale.US, "%.3f", fontScale)
             webView.evaluateJavascript(
-                "window.__vpUpdateInsets && window.__vpUpdateInsets($topStr, $bottomStr, $leftStr, $rightStr);",
+                "window.__vpUpdateInsets && window.__vpUpdateInsets($topStr, $bottomStr, $leftStr, $rightStr, $fontScaleStr);",
                 null
             )
         }
@@ -477,7 +485,11 @@ private fun serveLocalTrackResponse(
                 totalLength = totalLength,
                 rangeHeader = rangeHeader,
                 openSlice = { start, count ->
-                    RandomAccessBoundedInputStream(file, start, count)
+                    if (start == 0L && count == totalLength) {
+                        BufferedInputStream(FileInputStream(file), 65536)
+                    } else {
+                        BufferedInputStream(RandomAccessBoundedInputStream(file, start, count), 65536)
+                    }
                 }
             )
         } else {
@@ -495,8 +507,8 @@ private fun serveLocalTrackResponse(
                     totalLength = totalLength,
                     rangeHeader = rangeHeader,
                     openSlice = { start, count ->
-                        val rawStream = afd.createInputStream()
-                        skipFully(rawStream, start)
+                        val rawStream = BufferedInputStream(afd.createInputStream(), 65536)
+                        if (start > 0L) skipFully(rawStream, start)
                         BoundedAssetInputStream(rawStream, afd, count)
                     },
                     onErrorCleanup = { runCatching { afd.close() } }
@@ -706,7 +718,11 @@ private fun resolvePickerMimeTypes(acceptTypes: Array<String>?): Array<String> {
         .mapNotNull { token ->
             when {
                 token.contains("/") -> token
-                token in setOf(".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".webm") -> "audio/*"
+                token in setOf(
+                    ".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".opus",
+                    ".wma", ".amr", ".awb", ".3gp", ".3ga", ".m4b", ".aiff", ".aif",
+                    ".alac", ".mid", ".midi", ".mka", ".ac3", ".webm"
+                ) -> "audio/*"
                 token in setOf(".jpg", ".jpeg", ".png", ".webp", ".gif") -> "image/*"
                 else -> null
             }

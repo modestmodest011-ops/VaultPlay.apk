@@ -43,8 +43,30 @@ object AudioLibraryScanner {
     private const val STREAM_BASE_URL = "https://moonlit-trifle-74edc5.netlify.app/__vaultplay_local__/track/"
 
     private val audioExtensions = setOf(
-        "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma", "amr", "3gp", "webm"
+        "mp3", "m4a", "aac", "wav", "flac", "ogg", "oga", "opus", "wma",
+        "amr", "awb", "3gp", "3ga", "m4b", "m4p", "m4r", "aiff", "aif", "aifc",
+        "alac", "mid", "midi", "kar", "rmi", "mp2", "mp1", "mpa", "ra", "ram",
+        "ac3", "eac3", "dts", "wv", "ape", "mpc", "mp+", "tta", "spx",
+        "dsf", "dff", "caf", "au", "snd", "mka", "webm", "mod", "xm", "s3m", "it",
+        "qcp", "act"
     )
+
+    private val audioContainerMimeTypes = setOf(
+        "application/ogg",
+        "application/x-ogg",
+        "application/x-flac",
+        "application/flac",
+        "application/x-matroska",
+        "application/vnd.rn-realmedia"
+    )
+
+    fun isSupportedAudioFile(extension: String, mimeType: String = ""): Boolean {
+        val mimeLower = mimeType.trim().lowercase(Locale.US)
+        if (mimeLower.startsWith("audio/")) return true
+        if (mimeLower in audioContainerMimeTypes) return true
+        val cleanExt = extension.trim().removePrefix(".").lowercase(Locale.US)
+        return cleanExt.isNotEmpty() && cleanExt in audioExtensions
+    }
 
     fun requiredAudioPermission(): String {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -64,8 +86,9 @@ object AudioLibraryScanner {
     fun scanDeviceAudio(context: Context): List<ScannedAudioTrack> {
         if (!hasAudioPermission(context)) return emptyList()
 
-        val tracksByKey = LinkedHashMap<String, ScannedAudioTrack>()
+        val tracksByKey = LinkedHashMap<String, ScannedAudioTrack>(2048)
         queryMediaStoreAudio(context, tracksByKey)
+        queryMediaStoreFilesAudio(context, tracksByKey)
         scanPublicAudioDirectories(tracksByKey)
 
         return tracksByKey.values.sortedBy { it.title.lowercase(Locale.US) }
@@ -110,6 +133,15 @@ object AudioLibraryScanner {
         }
         root.put("tracks", arr)
         return root.toString()
+    }
+
+    private fun isExcludedSystemPath(pathLower: String): Boolean {
+        return pathLower.contains("/.thumbnails/") ||
+            pathLower.contains("/android/data/") ||
+            pathLower.contains("/android/obb/") ||
+            pathLower.startsWith("/system/") ||
+            pathLower.startsWith("/product/") ||
+            pathLower.startsWith("/vendor/")
     }
 
     private fun queryMediaStoreAudio(
@@ -184,8 +216,8 @@ object AudioLibraryScanner {
                     val legacyDataPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
                     val relPath = if (relPathCol >= 0) cursor.getString(relPathCol).orEmpty() else ""
                     val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
-                    val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
-                    val durationMs = if (durationCol >= 0) cursor.getLong(durationCol) else 0L
+                    var sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                    val durationMs = if (durationCol >= 0) cursor.getLong(durationCol).coerceAtLeast(0L) else 0L
                     val rawBitrate = if (bitrateCol >= 0) cursor.getInt(bitrateCol) else 0
                     val releaseYear = if (yearCol >= 0) cursor.getInt(yearCol).coerceAtLeast(0) else 0
                     val rawTrack = if (trackCol >= 0) cursor.getInt(trackCol) else 0
@@ -195,23 +227,33 @@ object AudioLibraryScanner {
                         .ifBlank { legacyDataPath.substringAfterLast('.', "") }
                         .lowercase(Locale.US)
 
-                    if (!mimeType.startsWith("audio/") && ext !in audioExtensions) {
+                    if (!isSupportedAudioFile(ext, mimeType)) {
                         continue
                     }
 
-                    // Filter tiny notification/ringtone clicks (< 1.5s) unless in Music/Download/Recordings
                     val pathLower = (legacyDataPath + "/" + relPath).lowercase(Locale.US)
-                    if (durationMs in 1..1499 &&
-                        !pathLower.contains("music") &&
-                        !pathLower.contains("download") &&
-                        !pathLower.contains("record")
-                    ) {
+                    if (isExcludedSystemPath(pathLower)) {
                         continue
                     }
 
+                    if (sizeBytes <= 0L && legacyDataPath.isNotBlank()) {
+                        val fileLen = runCatching { File(legacyDataPath).length() }.getOrDefault(0L)
+                        if (fileLen <= 0L) continue
+                        sizeBytes = fileLen
+                    } else if (sizeBytes <= 0L) {
+                        continue
+                    }
+
+                    val folder = when {
+                        relPath.isNotBlank() -> relPath.trimEnd('/')
+                        legacyDataPath.isNotBlank() -> File(legacyDataPath).parentFile?.name.orEmpty().ifBlank { "Device Storage" }
+                        else -> "Device Storage"
+                    }
                     val cleanTitle = rawTitle.trim()
                         .takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
-                        ?: displayName.substringBeforeLast('.').ifBlank { "Track $id" }
+                        ?: displayName.substringBeforeLast('.').ifBlank {
+                            legacyDataPath.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Track $id" }
+                        }
 
                     val rawArtist = if (artistCol >= 0) cursor.getString(artistCol).orEmpty().trim() else ""
                     val cleanArtist = rawArtist
@@ -221,7 +263,7 @@ object AudioLibraryScanner {
                     val rawAlbum = if (albumCol >= 0) cursor.getString(albumCol).orEmpty().trim() else ""
                     val cleanAlbum = rawAlbum
                         .takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
-                        ?: "Device Audio"
+                        ?: folder.substringAfterLast('/').ifBlank { "Device Audio" }
 
                     val albumArtist = if (albumArtistCol >= 0) {
                         cursor.getString(albumArtistCol).orEmpty().trim()
@@ -241,11 +283,6 @@ object AudioLibraryScanner {
                             .orEmpty()
                     } else ""
 
-                    val folder = when {
-                        relPath.isNotBlank() -> relPath.trimEnd('/')
-                        legacyDataPath.isNotBlank() -> File(legacyDataPath).parentFile?.name.orEmpty().ifBlank { "Device Storage" }
-                        else -> "Device Storage"
-                    }
                     val filePath = when {
                         legacyDataPath.isNotBlank() -> legacyDataPath
                         relPath.isNotBlank() && displayName.isNotBlank() -> "$relPath$displayName"
@@ -295,8 +332,129 @@ object AudioLibraryScanner {
         }
     }
 
+    private fun queryMediaStoreFilesAudio(
+        context: Context,
+        tracksByKey: MutableMap<String, ScannedAudioTrack>
+    ) {
+        val projection = buildList {
+            add(MediaStore.Files.FileColumns._ID)
+            add(MediaStore.Files.FileColumns.TITLE)
+            add(MediaStore.Files.FileColumns.DISPLAY_NAME)
+            add(MediaStore.Files.FileColumns.MIME_TYPE)
+            add(MediaStore.Files.FileColumns.SIZE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                add(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                add(MediaStore.Files.FileColumns.DURATION)
+            }
+            @Suppress("DEPRECATION")
+            add(MediaStore.Files.FileColumns.DATA)
+        }.toTypedArray()
+
+        val filesUri = MediaStore.Files.getContentUri("external")
+
+        runCatching {
+            context.contentResolver.query(
+                filesUri,
+                projection,
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID)
+                val titleCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.TITLE)
+                val nameCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DISPLAY_NAME)
+                val mimeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.MIME_TYPE)
+                val sizeCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.SIZE)
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Files.FileColumns.RELATIVE_PATH)
+                } else -1
+                val durationCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Files.FileColumns.DURATION)
+                } else -1
+                @Suppress("DEPRECATION")
+                val dataCol = cursor.getColumnIndex(MediaStore.Files.FileColumns.DATA)
+
+                while (cursor.moveToNext()) {
+                    val id = cursor.getLong(idCol)
+                    val displayName = if (nameCol >= 0) cursor.getString(nameCol).orEmpty() else ""
+                    val rawTitle = if (titleCol >= 0) cursor.getString(titleCol).orEmpty() else ""
+                    @Suppress("DEPRECATION")
+                    val legacyDataPath = if (dataCol >= 0) cursor.getString(dataCol).orEmpty() else ""
+                    val relPath = if (relPathCol >= 0) cursor.getString(relPathCol).orEmpty() else ""
+                    val mimeType = if (mimeCol >= 0) cursor.getString(mimeCol).orEmpty() else ""
+                    val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol) else 0L
+                    val durationMs = if (durationCol >= 0) cursor.getLong(durationCol).coerceAtLeast(0L) else 0L
+
+                    val ext = displayName.substringAfterLast('.', "")
+                        .ifBlank { legacyDataPath.substringAfterLast('.', "") }
+                        .lowercase(Locale.US)
+
+                    if (!isSupportedAudioFile(ext, mimeType)) continue
+                    if (sizeBytes <= 0L) continue
+
+                    val pathLower = (legacyDataPath + "/" + relPath).lowercase(Locale.US)
+                    if (isExcludedSystemPath(pathLower)) continue
+
+                    val folder = when {
+                        relPath.isNotBlank() -> relPath.trimEnd('/')
+                        legacyDataPath.isNotBlank() -> File(legacyDataPath).parentFile?.name.orEmpty().ifBlank { "Device Storage" }
+                        else -> "Device Storage"
+                    }
+                    val filePath = when {
+                        legacyDataPath.isNotBlank() -> legacyDataPath
+                        relPath.isNotBlank() && displayName.isNotBlank() -> "$relPath$displayName"
+                        displayName.isNotBlank() -> displayName
+                        else -> folder
+                    }
+                    val contentUri = ContentUris.withAppendedId(filesUri, id).toString()
+                    val dedupeKey = filePath.lowercase(Locale.US).ifBlank { contentUri }
+                    if (tracksByKey.containsKey(dedupeKey)) continue
+
+                    val cleanTitle = rawTitle.trim()
+                        .takeIf { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+                        ?: displayName.substringBeforeLast('.').ifBlank {
+                            legacyDataPath.substringAfterLast('/').substringBeforeLast('.').ifBlank { "Track $id" }
+                        }
+
+                    val bitrateKbps = if (durationMs > 0 && sizeBytes > 0) {
+                        ((sizeBytes * 8) / durationMs).toInt()
+                    } else 0
+
+                    val syntheticFileId = id + 10_000_000_000_000L
+                    tracksByKey[dedupeKey] = ScannedAudioTrack(
+                        id = syntheticFileId,
+                        title = cleanTitle,
+                        artist = "Unknown Artist",
+                        album = folder.substringAfterLast('/').ifBlank { "Device Audio" },
+                        albumArtist = "",
+                        genre = "",
+                        composer = "",
+                        releaseYear = 0,
+                        trackNumber = 0,
+                        folder = folder,
+                        filePath = filePath,
+                        durationMs = durationMs,
+                        durationFormatted = formatDuration(durationMs),
+                        format = resolveFormatLabel(ext, mimeType),
+                        mimeType = mimeType.ifBlank { mimeForExtension(ext) },
+                        bitrateKbps = bitrateKbps,
+                        sizeBytes = sizeBytes,
+                        sizeFormatted = formatSize(sizeBytes),
+                        contentUri = contentUri,
+                        streamUrl = "$STREAM_BASE_URL$syntheticFileId"
+                    )
+                }
+            }
+        }
+    }
+
     private fun scanPublicAudioDirectories(tracksByKey: MutableMap<String, ScannedAudioTrack>) {
+        @Suppress("DEPRECATION")
+        val rootExt = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
         val candidateDirs = buildList {
+            if (rootExt != null) {
+                add(rootExt)
+            }
             add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC))
             add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))
             add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PODCASTS))
@@ -306,25 +464,43 @@ object AudioLibraryScanner {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_RECORDINGS))
             }
-        }.filter { it != null && it.exists() && it.isDirectory && it.canRead() }
+        }.filterNotNull()
+            .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+            .filter { it.exists() && it.isDirectory && it.canRead() }
 
         var syntheticId = -1L
+        var metadataReadsRemaining = 80
+        val visitedDirs = HashSet<String>(256)
+
         for (dir in candidateDirs) {
             runCatching {
                 dir.walkTopDown()
-                    .maxDepth(4)
-                    .filter { it.isFile && it.canRead() && it.length() > 0 }
+                    .maxDepth(10)
+                    .onEnter { subDir ->
+                        val name = subDir.name
+                        if (name.startsWith(".") && name != ".vault" && !name.equals(".audio", ignoreCase = true)) {
+                            return@onEnter false
+                        }
+                        val abs = subDir.absolutePath.lowercase(Locale.US)
+                        if (abs.contains("/android/data") || abs.contains("/android/obb") || abs.contains("/.thumbnails")) {
+                            return@onEnter false
+                        }
+                        val canon = runCatching { subDir.canonicalPath }.getOrDefault(subDir.absolutePath)
+                        visitedDirs.add(canon)
+                    }
+                    .filter { it.isFile && it.canRead() && it.length() > 0L }
                     .forEach { file ->
                         val ext = file.extension.lowercase(Locale.US)
-                        if (ext !in audioExtensions) return@forEach
+                        if (!isSupportedAudioFile(ext)) return@forEach
 
                         val dedupeKey = file.absolutePath.lowercase(Locale.US)
                         if (tracksByKey.containsKey(dedupeKey)) return@forEach
 
                         val id = syntheticId--
+                        val folderName = file.parentFile?.name ?: dir.name
                         var title = file.nameWithoutExtension.ifBlank { file.name }
                         var artist = "Unknown Artist"
-                        var album = "Device Audio"
+                        var album = folderName.ifBlank { "Device Audio" }
                         var albumArtist = ""
                         var genre = ""
                         var composer = ""
@@ -333,32 +509,35 @@ object AudioLibraryScanner {
                         var durationMs = 0L
                         var bitrateKbps = 0
 
-                        val retriever = MediaMetadataRetriever()
-                        runCatching {
-                            retriever.setDataSource(file.absolutePath)
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { artist = it }
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { album = it }
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { albumArtist = it }
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { genre = it }
-                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
-                                ?.trim()?.takeIf { it.isNotBlank() }?.let { composer = it }
-                            releaseYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
-                                ?.trim()?.take(4)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                            trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
-                                ?.substringBefore('/')?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                            durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                                ?.toLongOrNull() ?: 0L
-                            val rawBitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
-                                ?.toIntOrNull() ?: 0
-                            bitrateKbps = if (rawBitrate > 1000) rawBitrate / 1000 else rawBitrate
+                        if (metadataReadsRemaining > 0) {
+                            metadataReadsRemaining--
+                            val retriever = MediaMetadataRetriever()
+                            runCatching {
+                                retriever.setDataSource(file.absolutePath)
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { title = it }
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { artist = it }
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { album = it }
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { albumArtist = it }
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_GENRE)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { genre = it }
+                                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COMPOSER)
+                                    ?.trim()?.takeIf { it.isNotBlank() }?.let { composer = it }
+                                releaseYear = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_YEAR)
+                                    ?.trim()?.take(4)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                trackNumber = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                                    ?.substringBefore('/')?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                                durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                                    ?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                                val rawBitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
+                                    ?.toIntOrNull() ?: 0
+                                bitrateKbps = if (rawBitrate > 1000) rawBitrate / 1000 else rawBitrate
+                            }
+                            runCatching { retriever.release() }
                         }
-                        runCatching { retriever.release() }
 
                         val sizeBytes = file.length()
                         if (bitrateKbps == 0 && durationMs > 0 && sizeBytes > 0) {
@@ -376,7 +555,7 @@ object AudioLibraryScanner {
                             composer = composer,
                             releaseYear = releaseYear,
                             trackNumber = trackNumber,
-                            folder = file.parentFile?.name ?: dir.name,
+                            folder = folderName,
                             filePath = file.absolutePath,
                             durationMs = durationMs,
                             durationFormatted = formatDuration(durationMs),
@@ -403,6 +582,11 @@ object AudioLibraryScanner {
             "audio/flac", "audio/x-flac" -> "FLAC"
             "audio/ogg", "application/ogg" -> "OGG"
             "audio/opus" -> "OPUS"
+            "audio/x-ms-wma" -> "WMA"
+            "audio/amr", "audio/amr-wb" -> "AMR"
+            "audio/3gpp", "audio/3gpp2" -> "3GP"
+            "audio/aiff", "audio/x-aiff" -> "AIFF"
+            "audio/midi", "audio/x-midi" -> "MIDI"
             "audio/webm" -> "WEBM"
             else -> mimeType.substringAfter('/', "AUDIO").uppercase(Locale.US)
         }
@@ -410,13 +594,21 @@ object AudioLibraryScanner {
 
     private fun mimeForExtension(ext: String): String {
         return when (ext.lowercase(Locale.US)) {
-            "mp3" -> "audio/mpeg"
-            "m4a" -> "audio/mp4"
+            "mp3", "mp2", "mp1", "mpa" -> "audio/mpeg"
+            "m4a", "m4b", "m4p", "m4r", "alac" -> "audio/mp4"
             "aac" -> "audio/aac"
             "wav" -> "audio/wav"
             "flac" -> "audio/flac"
-            "ogg" -> "audio/ogg"
+            "ogg", "oga", "spx" -> "audio/ogg"
             "opus" -> "audio/opus"
+            "wma" -> "audio/x-ms-wma"
+            "amr" -> "audio/amr"
+            "awb" -> "audio/amr-wb"
+            "3gp", "3ga" -> "audio/3gpp"
+            "aiff", "aif", "aifc" -> "audio/aiff"
+            "mid", "midi", "kar", "rmi" -> "audio/midi"
+            "mka" -> "audio/x-matroska"
+            "ac3" -> "audio/ac3"
             "webm" -> "audio/webm"
             else -> "audio/*"
         }

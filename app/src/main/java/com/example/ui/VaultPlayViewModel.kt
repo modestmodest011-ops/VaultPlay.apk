@@ -47,6 +47,8 @@ class VaultPlayViewModel(
 
     private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private var scanJob: Job? = null
+    @Volatile
+    private var tracksById: Map<Long, ScannedAudioTrack> = emptyMap()
 
     private val initialPermission = AudioLibraryScanner.hasAudioPermission(application)
     private val initialAutoScan = prefs.getBoolean(KEY_AUTO_SCAN, true)
@@ -136,7 +138,7 @@ class VaultPlayViewModel(
     }
 
     fun findScannedTrackById(id: Long): ScannedAudioTrack? {
-        return _uiState.value.scannedTracks.firstOrNull { it.id == id }
+        return tracksById[id]
     }
 
     private fun updateLibraryState(
@@ -145,6 +147,9 @@ class VaultPlayViewModel(
         isScanning: Boolean = _uiState.value.isScanningAudio,
         tracks: List<ScannedAudioTrack> = _uiState.value.scannedTracks
     ) {
+        if (tracks !== _uiState.value.scannedTracks) {
+            tracksById = tracks.associateBy { it.id }
+        }
         val payload = AudioLibraryScanner.toJsonPayload(
             tracks = tracks,
             hasPermission = hasPermission,

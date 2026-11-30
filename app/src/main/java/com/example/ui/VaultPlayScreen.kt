@@ -27,10 +27,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
@@ -62,6 +64,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -125,10 +128,14 @@ fun VaultPlayScreen(
         }
     }
 
+    val configuration = LocalConfiguration.current
+    val fontScale = configuration.fontScale.coerceIn(0.8f, 1.5f)
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
+    val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+    val cutoutBottomDp = WindowInsets.displayCutout.asPaddingValues().calculateBottomPadding().value
     val safeTopDp = maxOf(safePadding.calculateTopPadding().value, statusBarTopDp)
-    val safeBottomDp = safePadding.calculateBottomPadding().value
+    val safeBottomDp = maxOf(navBarBottomDp, cutoutBottomDp)
     val safeLeftDp = if (layoutDirection == LayoutDirection.Ltr) {
         safePadding.calculateStartPadding(layoutDirection).value
     } else {
@@ -194,6 +201,7 @@ fun VaultPlayScreen(
                 safeBottomDp = safeBottomDp,
                 safeLeftDp = safeLeftDp,
                 safeRightDp = safeRightDp,
+                fontScale = fontScale,
                 tracksPayloadJson = uiState.tracksPayloadJson,
                 findTrackById = viewModel::findScannedTrackById,
                 onRescanMusic = viewModel::scanMusic,
