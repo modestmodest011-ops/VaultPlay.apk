@@ -1,0 +1,6 @@
+{
+  "name": "VaultPlay",
+  "description": "Standalone full-screen VaultPlay Android app with pitch-black glass UI, offline local audio playback, playlists, library, and community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

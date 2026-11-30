@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">VaultPlay</string>
+    <string name="offline_title">No Connection</string>
+    <string name="offline_subtitle">VaultPlay couldn’t load initial content while offline. Reconnect and tap Retry.</string>
+    <string name="error_title">Unable to Load VaultPlay</string>
+    <string name="error_subtitle">Something interrupted loading. Please check your connection and try again.</string>
+    <string name="action_retry">Retry</string>
+    <string name="msg_external_browser_error">No app available to open this link</string>
+    <string name="msg_blocked_scheme">Blocked unsupported link</string>
+    <string name="msg_audio_permission_denied">Audio access denied. Allow music permission to auto-scan device tracks.</string>
+</resources>
