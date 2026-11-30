@@ -114,11 +114,10 @@ internal fun buildVaultPlayEnhancementsScript(
         '  margin-left: 0 !important; margin-right: 0 !important; ' +
         '  border: none !important; border-width: 0 !important; border-radius: 0 !important; ' +
         '  box-shadow: none !important; outline: none !important; ' +
-        '  background: transparent !important; background-color: transparent !important; ' +
-        '  background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; ' +
         '} ' +
         '.vp-play-frameless-host::before, .vp-play-frameless-host::after, ' +
-        '.vp-play-frameless-ancestor::before, .vp-play-frameless-ancestor::after { ' +
+        '.vp-play-frameless-ancestor::before, .vp-play-frameless-ancestor::after, ' +
+        '.vp-play-inner-card-stripped::before, .vp-play-inner-card-stripped::after { ' +
         '  display: none !important; content: none !important; ' +
         '} ' +
         '.vp-play-inner-card-stripped { ' +
@@ -126,17 +125,6 @@ internal fun buildVaultPlayEnhancementsScript(
         '  box-shadow: none !important; outline: none !important; ' +
         '  background: transparent !important; background-color: transparent !important; ' +
         '  background-image: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; ' +
-        '} ' +
-        '.vp-play-root-dark-bg { ' +
-        '  background-color: #040604 !important; ' +
-        '  background-image: radial-gradient(ellipse 90% 48% at 50% 18%, rgba(var(--vp-accent-rgb, 0, 255, 102), 0.12), transparent 72%) !important; ' +
-        '} ' +
-        '.vp-play-frameless-ancestor { ' +
-        '  padding-left: 0 !important; padding-right: 0 !important; ' +
-        '} ' +
-        '.vp-play-frameless-host { ' +
-        '  padding-left: max(14px, var(--vp-safe-left, 0px)) !important; ' +
-        '  padding-right: max(14px, var(--vp-safe-right, 0px)) !important; ' +
         '} ' +
         '.vp-locked-bottom-nav-pin { ' +
         '  position: fixed !important; left: max(12px, var(--vp-safe-left, 0px)) !important; ' +
@@ -194,13 +182,6 @@ internal fun buildVaultPlayEnhancementsScript(
         '} ' +
         '.vp-slim-miniplayer { ' +
         '  contain: layout style; ' +
-        '} ' +
-        '.vp-play-stack-top-arranged { ' +
-        '  box-sizing: border-box !important; ' +
-        '  display: flex !important; flex-direction: column !important; justify-content: space-between !important; ' +
-        '  min-height: calc(100dvh - var(--vp-top-clearance, 0px) - var(--vp-nav-height, 68px) - 16px) !important; ' +
-        '  padding-top: 6px !important; padding-bottom: 14px !important; ' +
-        '  margin-bottom: calc(var(--vp-nav-height, 68px) + 12px) !important; ' +
         '} ' +
         '.vp-title-more-btn { ' +
         '  background: transparent; color: inherit; opacity: 0.78; border: none; border-radius: 999px; ' +
@@ -811,11 +792,14 @@ internal fun buildVaultPlayEnhancementsScript(
     var enforceEdgeToEdgeShell = function() {
       var vh = window.innerHeight || 800;
       var vw = window.innerWidth || 380;
-      var containers = document.querySelectorAll('#root > div, #root > div > div, #root > div > div > div, #app > div, #app > div > div, body > div');
+      var inSettingsNow = typeof isSettingsView === 'function' && isSettingsView();
+      var settingsRoot = inSettingsNow && typeof findSettingsRoot === 'function' ? findSettingsRoot() : null;
+      var containers = document.querySelectorAll('#root > div, #root > div > div, #root > div > div > div, #root > div > div > div > div, #root main, #app > div, #app > div > div, body > div');
       var appliedShell = false;
       for (var i = 0; i < containers.length; i++) {
         var el = containers[i];
         if (!el || el.id === 'vp-song-info-backdrop' || el.id === 'vp-device-library-card' || el.id === 'vp-ui-scale-settings-card' || el.id === 'vp-safe-bottom-probe' || el.id === 'vp-fallback-bottom-nav') continue;
+        if (settingsRoot && el === settingsRoot) continue;
         if (cachedNavEl && (el === cachedNavEl || (el.contains(cachedNavEl) && el.getBoundingClientRect().height <= 180))) continue;
         if (!el.getBoundingClientRect) continue;
         var rect = el.getBoundingClientRect();
@@ -829,7 +813,7 @@ internal fun buildVaultPlayEnhancementsScript(
         }
       }
       var mainEl = document.querySelector('main');
-      if (mainEl && !mainEl.classList.contains('vp-play-stack-top-arranged')) {
+      if (mainEl) {
         mainEl.classList.add('vp-content-bottom-clear');
       }
       enforceTopSafeArea();
@@ -1589,9 +1573,9 @@ internal fun buildVaultPlayEnhancementsScript(
     };
 
     var clearPlayFramelessClasses = function() {
-      var hosts = document.querySelectorAll('.vp-play-frameless-host, .vp-play-frameless-ancestor, .vp-play-inner-card-stripped, .vp-play-root-dark-bg');
+      var hosts = document.querySelectorAll('.vp-play-frameless-host, .vp-play-frameless-ancestor, .vp-play-inner-card-stripped, .vp-play-root-dark-bg, .vp-play-stack-top-arranged');
       for (var i = 0; i < hosts.length; i++) {
-        hosts[i].classList.remove('vp-play-frameless-host', 'vp-play-frameless-ancestor', 'vp-play-inner-card-stripped', 'vp-play-root-dark-bg');
+        hosts[i].classList.remove('vp-play-frameless-host', 'vp-play-frameless-ancestor', 'vp-play-inner-card-stripped', 'vp-play-root-dark-bg', 'vp-play-stack-top-arranged');
       }
     };
 
@@ -1627,12 +1611,21 @@ internal fun buildVaultPlayEnhancementsScript(
           continue;
         }
 
-        if (r.width >= vw * 0.72 && r.height >= vh * 0.36 && el.querySelector && el.querySelector('button') && el.querySelector('input[type="range"], [role="slider"], canvas, .vp-waveform-isolated')) {
-          var bgC = cs ? parseColorChannels(cs.backgroundColor) : null;
-          var bdW = cs ? (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderLeftWidth) || 0) : 0;
-          var hasRadius = cs && parseFloat(cs.borderRadius) >= 12;
-          if ((bgC && bgC.a >= 0.08) || bdW > 0 || hasRadius || (cs && cs.boxShadow && cs.boxShadow !== 'none')) {
-            el.classList.add('vp-play-inner-card-stripped');
+        if (el.tagName !== 'SPAN' && r.width >= vw * 0.58 && r.height >= vh * 0.25 && el.querySelector) {
+          var innerBtns = el.querySelectorAll('button');
+          var nonNavInnerBtns = 0;
+          for (var ib = 0; ib < innerBtns.length; ib++) {
+            if (bottomNavEl && bottomNavEl.contains(innerBtns[ib])) continue;
+            nonNavInnerBtns++;
+          }
+          var hasScrubberInside = !!el.querySelector('input[type="range"], [role="slider"], canvas, .vp-waveform-isolated');
+          if ((hasScrubberInside && nonNavInnerBtns >= 1) || (nonNavInnerBtns >= 3 && r.height >= vh * 0.34)) {
+            var bgC = cs ? parseColorChannels(cs.backgroundColor) : null;
+            var bdW = cs ? (parseFloat(cs.borderTopWidth) || parseFloat(cs.borderRightWidth) || parseFloat(cs.borderBottomWidth) || parseFloat(cs.borderLeftWidth) || 0) : 0;
+            var hasRadius = cs && parseFloat(cs.borderRadius) >= 6;
+            if ((bgC && bgC.a >= 0.04) || bdW > 0 || hasRadius || (cs && cs.boxShadow && cs.boxShadow !== 'none')) {
+              el.classList.add('vp-play-inner-card-stripped');
+            }
           }
         }
       }
@@ -1640,13 +1633,15 @@ internal fun buildVaultPlayEnhancementsScript(
 
     var arrangePlayViewLayout = function(bottomNav) {
       clearPlayFramelessClasses();
+      if (typeof isSettingsView === 'function' && isSettingsView()) return;
+      if (lastActiveTabName === 'playlists' || lastActiveTabName === 'library' || lastActiveTabName === 'community') return;
+
       var vh = window.innerHeight || 800;
       var vw = window.innerWidth || 400;
       var containers = document.querySelectorAll('main, section, div');
       var deepestMatch = null;
       var outerBezelMatch = null;
       var matchedScrubber = null;
-      var canArrange = false;
 
       for (var i = 0; i < containers.length; i++) {
         var box = containers[i];
@@ -1654,7 +1649,7 @@ internal fun buildVaultPlayEnhancementsScript(
         if (box.id === 'vp-nav-indicator' || box.id === 'vp-song-info-backdrop' || box.id === 'vp-device-library-card' || box.id === 'vp-ui-scale-settings-card' || box.id === 'vp-safe-bottom-probe' || box.id === 'vp-fallback-bottom-nav') continue;
         if (!box.getBoundingClientRect) continue;
         var rect = box.getBoundingClientRect();
-        if (rect.height < vh * 0.48 || rect.width < vw * 0.72) continue;
+        if (rect.height < vh * 0.36 || rect.width < vw * 0.64) continue;
 
         var buttons = box.querySelectorAll('button');
         var nonNavBtnCount = 0;
@@ -1680,10 +1675,12 @@ internal fun buildVaultPlayEnhancementsScript(
         if (!hasScrubber) continue;
 
         var hasLargeArtwork = false;
-        var artCandidates = box.querySelectorAll('img, div');
+        var artCandidates = box.querySelectorAll('img, svg, div');
         for (var a = 0; a < artCandidates.length; a++) {
-          var ar = artCandidates[a].getBoundingClientRect ? artCandidates[a].getBoundingClientRect() : null;
-          if (ar && ar.width >= 120 && ar.width <= vw * 0.94 && ar.height >= 120 && ar.height <= vh * 0.56) {
+          var artEl = artCandidates[a];
+          if (artEl.tagName === 'DIV' && artEl.querySelector && artEl.querySelector('input[type="range"], ul, ol')) continue;
+          var ar = artEl.getBoundingClientRect ? artEl.getBoundingClientRect() : null;
+          if (ar && ar.width >= 100 && ar.width <= vw * 0.94 && ar.height >= 100 && ar.height <= vh * 0.56) {
             hasLargeArtwork = true;
             break;
           }
@@ -1699,30 +1696,32 @@ internal fun buildVaultPlayEnhancementsScript(
           deepestMatch = box;
         }
         matchedScrubber = hasScrubber;
-        canArrange = box.scrollHeight <= rect.height + 72;
       }
 
       if (deepestMatch) {
-        if (!isPageLightMode()) {
-          var rootContainer = document.getElementById('root') || document.body;
-          if (rootContainer) rootContainer.classList.add('vp-play-root-dark-bg');
+        var rootEl = document.getElementById('root') || document.getElementById('app');
+        var topAppShell = rootEl ? rootEl.firstElementChild : null;
+
+        if (deepestMatch !== rootEl && deepestMatch !== topAppShell) {
+          deepestMatch.classList.add('vp-play-inner-card-stripped');
+        } else {
+          deepestMatch.classList.add('vp-play-frameless-host');
         }
-        deepestMatch.classList.add('vp-play-frameless-host');
+
         if (outerBezelMatch && outerBezelMatch !== deepestMatch && outerBezelMatch !== bottomNav.el) {
-          outerBezelMatch.classList.add('vp-play-frameless-ancestor');
+          if (outerBezelMatch !== rootEl && outerBezelMatch !== topAppShell) {
+            outerBezelMatch.classList.add('vp-play-frameless-ancestor');
+          }
         }
+
         var anc = deepestMatch.parentElement;
-        while (anc && anc !== document.body && anc !== document.documentElement) {
+        while (anc && anc !== document.body && anc !== document.documentElement && anc !== rootEl && anc !== topAppShell) {
           if (anc !== bottomNav.el) {
             anc.classList.add('vp-play-frameless-ancestor');
           }
           anc = anc.parentElement;
         }
 
-        if (canArrange && !(bottomNav.el && deepestMatch.contains(bottomNav.el))) {
-          deepestMatch.classList.remove('vp-content-bottom-clear');
-          deepestMatch.classList.add('vp-play-stack-top-arranged');
-        }
         if (matchedScrubber && matchedScrubber.classList) {
           matchedScrubber.classList.add('vp-waveform-isolated');
         }
